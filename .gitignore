@@ -1,0 +1,15 @@
+# Entorno virtual y datos regenerables (los crean los scripts)
+.venv/
+.pgdata/
+airflow_home/
+run/
+data/*/*
+!data/*/.gitkeep
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Entregable generado por scripts/empaquetar.sh
+*.zip
