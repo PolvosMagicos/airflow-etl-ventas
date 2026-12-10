@@ -246,9 +246,13 @@ def main() -> None:
         y vuelve a revisar cada 15 segundos.""",
         "Grid: la tarea esperar_archivos queda en color 'up_for_reschedule'")
     etl = disparar(api, "etl_ventas_dw", {"fecha_proceso": HOY.isoformat()})
-    time.sleep(18)
-    print(f"   Estado del sensor: {ICONO.get(tareas(api, 'etl_ventas_dw', etl).get('esperar_archivos'))} "
-          f"{tareas(api, 'etl_ventas_dw', etl).get('esperar_archivos')}")
+    estado_sensor = None
+    for _ in range(30):                       # esperar a que el sensor quede "esperando"
+        estado_sensor = tareas(api, "etl_ventas_dw", etl).get("esperar_archivos")
+        if estado_sensor == "up_for_reschedule":
+            break
+        time.sleep(2)
+    print(f"   Estado del sensor: {ICONO.get(estado_sensor, '?')} {estado_sensor}")
     pausa("ENTER para que las tiendas envíen sus archivos…")
     sim = disparar(api, "simulador_fuentes", {"fecha": HOY.isoformat(), "pct_errores": 0.06})
     esperar(api, "simulador_fuentes", sim)
