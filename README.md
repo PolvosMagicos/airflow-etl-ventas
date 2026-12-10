@@ -64,11 +64,29 @@ como un proceso independiente, igual que en un servidor de producción pequeño.
 
 ### Requisitos
 
-- Linux con **Python 3.11 a 3.14** (con `venv`) y **PostgreSQL ≥ 13** (cliente y servidor)
-  - Ubuntu/Debian: `sudo apt install python3-venv postgresql postgresql-contrib curl`
-  - Fedora: `sudo dnf install python3 postgresql-server postgresql curl`
+- Linux de 64 bits (x86_64 o ARM64) con **Python 3.11 a 3.14** (con `venv`) y
+  **PostgreSQL ≥ 13** (cliente y servidor)
+  - Ubuntu/Debian: `sudo apt install python3-venv postgresql curl git`
+  - Fedora: `sudo dnf install python3 postgresql-server postgresql curl git`
+  - Arch: `sudo pacman -S python postgresql curl git`
   - NixOS: `python3` y `postgresql` en el perfil (`env.sh` ya ajusta las librerías)
-- Unos 1.5 GB de disco y los puertos libres **8080** (Airflow) y **5433** (PostgreSQL del lab)
+- Ejecutar como **usuario normal, no como root**: PostgreSQL (`initdb`) no se ejecuta como root
+- Conexión a Internet (para `pip`), unos 1.5 GB de disco y los puertos libres **8080** (Airflow)
+  y **5433** (PostgreSQL del lab)
+
+**Distribuciones probadas** (instalación completa, `pytest` y `demo_guiada.py --auto`, clonando
+desde GitHub):
+
+| Distribución | Python | PostgreSQL | Resultado |
+|---|---|---|---|
+| NixOS 26.05 | 3.14 | 17 | ✅ |
+| Ubuntu 24.04 LTS | 3.12 | 16 | ✅ |
+| Debian 12 | 3.11 | 15 | ✅ |
+
+**Distribuciones con Python anterior a 3.11** (Ubuntu 22.04, Debian 11, RHEL/Rocky/Alma 8-9):
+Airflow 3.4 no las soporta con el Python por defecto. Hay que instalar un Python más nuevo
+(por ejemplo `sudo dnf install python3.12` en RHEL 9, o el PPA *deadsnakes* en Ubuntu 22.04)
+e indicarlo así: `PYTHON_BIN=python3.12 bash scripts/instalar_todo.sh`.
 
 > El laboratorio crea su **propia instancia** de PostgreSQL en `./.pgdata` (puerto 5433).
 > No usa ni modifica el PostgreSQL del sistema y no necesita `sudo`.
