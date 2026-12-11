@@ -1,0 +1,319 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish,es-noshorthands,es-tabla]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[a4paper,margin=2.2cm,top=2.4cm,bottom=2.4cm]{geometry}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,backgrounds,calc}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={G3 - Laboratorio 12: Orquestación de flujos de datos con Apache Airflow},pdfauthor={Grupo G3 - UNMSM}}
+
+\definecolor{sanmarcos}{HTML}{000000}
+\definecolor{airflow}{HTML}{017CEE}
+\definecolor{gris}{HTML}{5B6270}
+\definecolor{fondo}{HTML}{F3F5F8}
+
+\captionsetup{font=small,labelfont={bf,color=sanmarcos},margin=0.5cm}
+\titleformat{\section}{\Large\bfseries\color{sanmarcos}}{\thesection.}{0.6em}{}
+\titleformat{\subsection}{\large\bfseries\color{black}}{\thesubsection}{0.6em}{}
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\parskip}{4pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small Grupo G3 · Laboratorio 12 · Orquestación con Apache Airflow}
+\fancyhead[R]{\small UNMSM}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% captura a ancho completo con recorte opcional (trim = izq abajo der arriba, en px)
+\newcommand{\captura}[3][]{%
+  \begin{figure}[H]\centering
+    \includegraphics[width=\linewidth,#1]{img/#2}
+    \caption{#3}\label{fig:#2}
+  \end{figure}}
+\newcommand{\codigo}[1]{\texttt{\small #1}}
+
+\begin{document}
+
+% ============================================================= CARÁTULA ===
+\begin{titlepage}
+  \centering
+  {\Large\bfseries\color{sanmarcos} UNIVERSIDAD NACIONAL MAYOR DE SAN MARCOS\par}
+  \vspace{2pt}
+  {\normalsize\itshape Universidad del Perú, Decana de América\par}
+  \vspace{1.0cm}
+  \includegraphics[width=7cm]{img/escudo.png}\par
+  \vspace{1.0cm}
+  {\large Taller de Aplicaciones Sociales\par}
+  \vspace{0.25cm}
+  {\large\bfseries Laboratorio 12 \,·\, Grupo G3\par}
+  \vspace{0.8cm}
+  {\LARGE\bfseries Orquestación de flujos de datos\\[2pt] con Apache Airflow\par}
+  \vspace{0.3cm}
+  {\large Evidencias de instalación, panel de control y demostración\par}
+  \vspace{0.25cm}
+  \vspace{1.2cm}
+  {\large\bfseries Integrantes\par}
+  \vspace{0.35cm}
+  \begin{tabular}{rl}
+    1. & BARTOLO HUNGARO, Alfredo Jhonatan \\[3pt]
+    2. & CALLE HUAMANTICO, Eduardo Luis \\[3pt]
+    3. & CHOY RIOS, Mateo Alejandro \\[3pt]
+    4. & MONZON ARGÜELLES, Oscar Sebastian \\
+  \end{tabular}
+  \vfill
+  {\large Lima, Perú\par}
+  {\large Diciembre de 2026\par}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% ========================================================= INTRODUCCIÓN ===
+\section{Introducción}
+
+El laboratorio tiene dos objetivos: \textbf{(1)} implementar Apache Airflow en Linux y
+\textbf{(2)} demostrar la orquestación de un flujo de datos completo. El flujo extrae datos de una
+\textbf{base de datos} (ERP en PostgreSQL), de \textbf{archivos planos} (CSV de tres tiendas
+con formatos distintos) y de un archivo \textbf{JSON}. Luego aplica \textbf{reglas de calidad},
+\textbf{transforma} los datos y los \textbf{carga} en una base central (Data Warehouse con modelo
+estrella). Todo se ejecuta de forma \textbf{programada}.
+
+Este documento reúne las capturas de una ejecución real. El repositorio se clonó en una carpeta
+nueva y se instaló \textbf{desde cero} con \codigo{scripts/instalar\_todo.sh}. Después se ejecutó la
+demostración completa con \codigo{scripts/demo\_guiada.py}. Las capturas del panel web se tomaron
+con un navegador \emph{headless} sobre la misma instalación. Las de terminal reproducen la salida
+real de cada comando; solo se omitieron las líneas de descarga de \codigo{pip} y los avisos de
+obsolescencia (\emph{deprecation warnings}).
+
+\begin{table}[H]
+\centering
+\caption{Entorno de la ejecución de prueba}
+\begin{tabular}{ll}
+\toprule
+\textbf{Componente} & \textbf{Versión / valor} \\
+\midrule
+Sistema operativo   & Linux (NixOS 26.05), x86\_64 \\
+Python              & 3.14.10 (entorno virtual \codigo{.venv}) \\
+Apache Airflow      & 3.4.0 (\codigo{apache-airflow[postgres]} con \emph{constraints} oficiales) \\
+Base de metadatos   & PostgreSQL 17.12, instancia propia en el puerto 5433 \\
+Executor            & \codigo{LocalExecutor} \\
+Interfaz web        & \codigo{http://localhost:8080} (usuario \codigo{admin}) \\
+Fecha de la prueba  & 10 de diciembre de 2026 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+El mismo procedimiento se validó también en \textbf{Ubuntu 24.04 LTS} (Python 3.12,
+PostgreSQL 16) y \textbf{Debian 12} (Python 3.11, PostgreSQL 15).
+
+% ========================================================== ARQUITECTURA ===
+\section{Arquitectura implementada}
+
+Se eligió una instalación \textbf{nativa}, sin contenedores: entorno virtual de Python,
+\textbf{PostgreSQL} como base de metadatos y \textbf{LocalExecutor}. Cada componente de
+Airflow~3 corre como un proceso independiente, igual que en un servidor de producción pequeño.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  proc/.style={draw=airflow,fill=airflow!8,rounded corners=3pt,minimum width=3.3cm,minimum height=1.05cm,align=center},
+  db/.style={draw=sanmarcos,fill=sanmarcos!6,rounded corners=3pt,minimum width=4.2cm,align=left,inner sep=6pt},
+  file/.style={draw=gris,fill=fondo,rounded corners=3pt,align=center,minimum height=0.9cm},
+  arr/.style={-{Stealth[length=2.2mm]},thick,gris}]
+  \node[proc] (api) {\textbf{api-server}\\ UI web + API REST\\ \footnotesize puerto 8080};
+  \node[proc,right=1.1cm of api] (sch) {\textbf{scheduler}\\ + LocalExecutor};
+  \node[proc,below=1.3cm of api] (dagp) {\textbf{dag-processor}\\ lee \texttt{dags/*.py}};
+  \node[proc,below=1.3cm of sch] (trg) {\textbf{triggerer}\\ tareas asíncronas};
+  \node[db,anchor=west] (pg) at ($(sch.east)!0.5!(trg.east)+(1.4,0)$) {\textbf{PostgreSQL :5433}\\[2pt]
+     \texttt{airflow\_meta} \footnotesize(metadatos)\\
+     \texttt{erp\_origen} \footnotesize(FUENTE)\\
+     \texttt{dw\_central} \footnotesize(DESTINO)};
+  \node[file,below=1.0cm of dagp,xshift=1.8cm,minimum width=8.2cm] (files)
+     {\texttt{data/landing/*.csv} \quad · \quad \texttt{data/maestros/tiendas.json}\\ \footnotesize fuentes en archivos planos};
+  \node[above=0.55cm of api] (nav) {\footnotesize Navegador \texttt{http://localhost:8080}};
+  \draw[arr] (nav) -- (api);
+  \draw[arr] (api) -- (sch);
+  \draw[arr] (dagp) -- node[left,font=\footnotesize]{serializa} (api);
+  \draw[arr] (sch.east) -- (pg.north west);
+  \draw[arr] (trg.east) -- (pg.south west);
+  \draw[arr] (sch) -- node[right,font=\footnotesize,align=left]{lanza tareas} (trg);
+  \draw[arr] (files.east) -| node[below,pos=0.25,font=\footnotesize]{extracción} (pg.south);
+  \begin{scope}[on background layer]
+    \node[draw=gris,dashed,rounded corners=6pt,fit=(api)(sch)(dagp)(trg)(pg)(files),inner sep=10pt,
+          label={[gris,font=\footnotesize]south east:Servidor Linux}] {};
+  \end{scope}
+\end{tikzpicture}
+\caption{Componentes de la instalación y su relación}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Procesos de Airflow 3 y bases de datos}
+\begin{tabularx}{\linewidth}{l X}
+\toprule
+\textbf{Componente} & \textbf{Función} \\
+\midrule
+\codigo{api-server}    & Interfaz web, API REST v2 y \emph{Execution API}: las tareas reportan su estado por aquí. \\
+\codigo{scheduler}     & Evalúa horarios y dependencias y lanza las tareas con el LocalExecutor (subprocesos). \\
+\codigo{dag-processor} & Lee la carpeta \codigo{dags/}, valida los DAG y los guarda serializados en la base. \\
+\codigo{triggerer}     & Ejecuta tareas diferibles (asíncronas) sin ocupar un \emph{slot} de ejecución. \\
+\codigo{airflow\_meta} & Metadatos: ejecuciones, estados, XCom, conexiones y variables. \\
+\codigo{erp\_origen}   & Fuente: sistema transaccional con clientes y productos. \\
+\codigo{dw\_central}   & Destino: esquemas \codigo{staging}, \codigo{dw} (modelo estrella) y \codigo{calidad}. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ============================================================ INSTALACIÓN ===
+\section{Flujo de instalación}
+
+La instalación completa se ejecuta con un solo comando, que realiza cinco pasos:
+
+\begin{center}
+\colorbox{fondo}{\parbox{0.9\linewidth}{\centering\vspace{3pt}\texttt{cd lab-12 \&\& bash scripts/instalar\_todo.sh}\vspace{3pt}}}
+\end{center}
+
+\subsection{Paso 1: instalar Apache Airflow}
+Crea el entorno virtual e instala \codigo{apache-airflow[postgres]==3.4.0} con el archivo
+oficial de \emph{constraints}, que fija versiones probadas de sus 139 dependencias.
+\captura{t_inst1.png}{Instalación de Airflow 3.4.0 en el entorno virtual}
+
+\subsection{Paso 2: configurar PostgreSQL}
+Inicializa una instancia propia de PostgreSQL (carpeta \codigo{.pgdata}, puerto 5433) y crea las
+tres bases con sus usuarios. No usa ni modifica el PostgreSQL del sistema.
+\captura{t_inst2.png}{Creación de las bases \codigo{airflow\_meta}, \codigo{erp\_origen} y \codigo{dw\_central}}
+
+\subsection{Paso 3: inicializar Airflow}
+Ejecuta \codigo{airflow db migrate}, crea el usuario web, las \textbf{conexiones} (credenciales
+cifradas) y las \textbf{variables} (umbral de calidad y rutas).
+\captura{t_inst3.png}{Migración de la base de metadatos, conexiones y variables}
+
+\subsection{Pasos 4 y 5: datos de prueba e inicio de servicios}
+Llena el ERP, genera 7 días de archivos de ventas en \codigo{data/landing/} y levanta los cuatro
+procesos de Airflow.
+\captura{t_inst4.png}{Generación de los datos de las fuentes (7 días)}
+\captura{t_inst5.png}{Inicio de los cuatro componentes de Airflow}
+
+\subsection{Verificación de la instalación}
+\codigo{scripts/estado.sh} muestra los procesos, la salud informada por la API y los DAG cargados.
+\captura[trim=0 0 0 0,clip]{t_estado.png}{Estado de los servicios: los cuatro procesos corren y todos los componentes están \emph{healthy}}
+\captura{t_verif.png}{Versión, executor, conexiones y variables desde la CLI}
+\captura{t_pytest.png}{Pruebas automatizadas: 9 de 9 superadas}
+
+% =================================================================== PANEL ===
+\clearpage
+\section{Panel de Airflow}
+
+\subsection{Inicio de sesión y panel principal}
+\captura[trim=0 250 0 200,clip]{ui_login.png}{Pantalla de inicio de sesión (\codigo{admin}/\codigo{admin})}
+\captura{ui_home.png}{\emph{Dashboard}: salud de los cuatro componentes, historial de ejecuciones y eventos de \emph{assets}}
+
+\subsection{DAG del laboratorio}
+\captura[trim=0 400 0 0,clip]{ui_dags.png}{Lista de DAG: \codigo{etl\_ventas\_dw} (cron \codigo{0 6 * * *}), \codigo{mart\_ventas\_diarias} (por \emph{asset}) y \codigo{simulador\_fuentes} (manual)}
+\captura{ui_code.png}{Pestaña \emph{Code}: el flujo está definido en Python}
+
+\subsection{Configuración: conexiones y variables}
+\captura[trim=0 850 0 0,clip]{ui_connections.png}{\emph{Admin $\rightarrow$ Connections}: credenciales de la fuente y del destino, fuera del código}
+\captura[trim=0 700 0 0,clip]{ui_variables.png}{\emph{Admin $\rightarrow$ Variables}: umbral de calidad (15\,\%) y rutas de trabajo}
+
+% ========================================================== DEMOSTRACIÓN ===
+\section{Demostración de la orquestación}
+
+La demostración se ejecutó con \codigo{python3 scripts/demo\_guiada.py --auto --reiniciar}. El
+script deja la base central vacía, regenera los archivos y recorre diez pasos. En cada paso
+muestra qué explicar y lo ejecuta contra el Airflow real.
+
+\captura{t_demo0.png}{Inicio de la demostración guiada}
+
+\subsection{Flujo principal \codigo{etl\_ventas\_dw}}
+El DAG tiene 20 tareas: un sensor que espera los archivos, cuatro extracciones en paralelo, la
+validación con 9 reglas, un \emph{branch} de calidad, la carga del modelo estrella, controles
+posteriores a la carga, auditoría y archivado.
+\captura[trim=0 280 0 0,clip]{ui_graph_ok.png}{Vista \emph{Graph} de la ejecución programada: todas las tareas en verde; \codigo{calidad\_rechazada} queda omitida (\emph{skipped})}
+
+\subsection{Programación con cron}
+Al activar los DAG, el scheduler crea la ejecución programada de las 06:00, que procesa las
+ventas del día anterior. Al terminar, el data mart se ejecuta solo por la programación por datos.
+\captura{t_demo4.png}{Ejecución programada (\emph{scheduled}) y disparo automático del data mart}
+\captura[trim=0 500 0 0,clip]{ui_asset_fact.png}{\emph{Asset} \codigo{dw\_fact\_ventas}: \codigo{etl\_ventas\_dw} lo produce y \codigo{mart\_ventas\_diarias} se ejecuta cuando cambia}
+
+\subsection{Carga histórica con backfill}
+\captura{t_demo5.png}{\codigo{airflow backfill create}: una ejecución por cada día pasado}
+\captura[trim=1540 500 20 520,clip,width=0.62\linewidth]{ui_backfills.png}{Pestaña \emph{Backfills} con el rango procesado}
+
+\subsection{Sensor: el flujo espera los datos}
+Se pidió procesar un día cuyos archivos todavía no habían llegado. El sensor queda en
+\emph{up\_for\_reschedule} sin ocupar un \emph{worker}. Cuando el simulador entrega los CSV,
+los detecta y el flujo continúa.
+\captura{t_demo6.png}{Sensor esperando y continuación al llegar los archivos}
+\captura[trim=0 280 0 0,clip]{ui_sensor_espera.png}{Sensor \codigo{esperar\_archivos} en estado \emph{up\_for\_reschedule} (azul); el resto del flujo aún no empieza}
+\captura{ui_sensor_ok.png}{Log del sensor: tres revisiones cada 16 segundos y éxito cuando aparecen los archivos}
+
+\subsection{Calidad de datos}
+Los archivos traen errores a propósito. Las reglas R01–R06 rechazan filas, R07 elimina duplicados
+y R08–R09 corrigen. Cada rechazo se guarda con su motivo y el registro original.
+\captura{t_demo7.png}{Reporte de calidad por regla y ejemplos de rechazos}
+\captura{ui_log_calidad.png}{Log de la tarea \codigo{validar\_y\_transformar\_ventas} en el panel}
+
+\subsection{Lote con demasiados errores: cuarentena}
+Con 45\,\% de líneas erróneas, el \emph{branch} detecta que el rechazo (55{,}46\,\%) supera el
+umbral del 15\,\%. Toma el camino \codigo{calidad\_rechazada}, no carga nada y envía una alerta.
+\captura{t_demo8.png}{Lote rechazado: la ejecución falla a propósito y se registra la alerta}
+\captura[trim=0 280 0 0,clip]{ui_graph_rechazado.png}{\emph{Graph} del lote rechazado: \codigo{calidad\_rechazada} en rojo y toda la carga omitida (rosa)}
+\captura{ui_log_rechazo.png}{Mensaje de la falla controlada: \emph{Calidad insuficiente para 2026-12-11: 55.46\,\% de filas rechazadas (umbral 15\,\%)}}
+
+\subsection{Reproceso idempotente}
+La tienda reenvía los archivos corregidos y el ETL carga. Al ejecutarlo de nuevo, el número de
+filas no cambia (411), porque cada fecha se borra e inserta en una sola transacción.
+\captura{t_demo9.png}{Dos ejecuciones sobre la misma fecha: 411 filas en ambos casos}
+
+\subsection{Vista consolidada de las ejecuciones}
+\captura[trim=0 0 0 0,clip]{ui_grid.png}{Vista \emph{Grid}: ejecuciones de backfill (icono de flecha circular), programadas y manuales (icono de reproducción); la columna roja es el lote en cuarentena}
+\captura{ui_etl_overview.png}{Resumen del DAG: duración de las últimas 10 ejecuciones, próxima ejecución (11/12 a las 06:00) y eventos de \emph{assets}}
+
+% ============================================================= RESULTADOS ===
+\section{Resultados en la base central}
+
+\codigo{scripts/consultar\_dw.sh} consulta la base \codigo{dw\_central}. La auditoría tiene una
+fila por cada ejecución del ETL. El 11/12 aparecen el lote rechazado (0 filas cargadas) y luego
+dos cargas idénticas de 411 filas.
+\captura{t_consultar1.png}{Auditoría de cargas y ventas por día (modelo estrella)}
+\captura{t_consultar2.png}{Data mart por tienda y categoría, top de productos, medios de pago, fallas por regla y rechazos}
+\captura{t_alertas.png}{Alerta registrada, archivos procesados y reportes CSV generados por el data mart}
+
+% ============================================================ CONCLUSIONES ===
+\section{Conclusiones}
+
+\begin{itemize}
+  \item Apache Airflow 3.4 quedó instalado en Linux de forma nativa. Los cuatro procesos
+        (api-server, scheduler, dag-processor y triggerer) usan PostgreSQL y el LocalExecutor, y
+        se instalan con un solo comando.
+  \item El flujo \codigo{etl\_ventas\_dw} integra tres tipos de fuente: base de datos, CSV con
+        formatos distintos y JSON. Las consolida en un Data Warehouse con modelo estrella.
+  \item La calidad de datos se controla en dos niveles: 9 reglas antes de cargar y controles SQL
+        después de cargar. Además, un \emph{branch} detiene los lotes con demasiados errores y
+        envía una alerta.
+  \item La programación combina cron (todos los días a las 06:00), backfill para el histórico,
+        un sensor que espera los archivos y un data mart que se ejecuta por eventos de datos
+        (\emph{assets}).
+  \item Las cargas son idempotentes: reprocesar un día produce el mismo resultado y no duplica
+        información.
+\end{itemize}
+
+\end{document}
