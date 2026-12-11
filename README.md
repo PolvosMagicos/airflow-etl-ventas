@@ -281,7 +281,7 @@ lab-12/
 │   ├── consultar_dw.sh            # consultas de resultado
 │   ├── demo_guiada.py             # demo interactiva paso a paso (qué decir + ejecución)
 │   ├── reiniciar_demo.sh          # deja la demo en cero
-│   └── empaquetar.sh              # genera lab-12.zip para la entrega (sin .venv ni datos)
+│   └── empaquetar.sh              # genera lab-12_G3.zip para la entrega (sin .venv ni datos)
 ├── dags/
 │   ├── etl_ventas_dw.py           # ETL principal
 │   ├── simulador_fuentes.py       # genera actividad en las fuentes
